@@ -26,21 +26,26 @@ This project demonstrates practical AI agent engineering patterns that map direc
 
 ```mermaid
 flowchart TD
-    A[POST /trigger\nTriggerEvent] --> B[trigger_workflow]
-    B --> C[WorkflowAgent.run\nrun_id + redis_client]
-    C --> D[GPT-4o\nfunction calling loop]
-    D --> E{finish_reason}
-    E -- tool_calls --> F[execute_tool\ntool_name + args]
-    F --> G[parse_email_intent]
-    F --> H[create_crm_lead\nHubSpot]
-    F --> I[check_calendar_availability\nGoogle Calendar]
-    F --> J[schedule_meeting\nZoom + Calendar]
-    F --> K[send_email\nSendGrid]
-    G & H & I & J & K --> L[tool_result → messages]
+    A[📧 Inbound Email\nPOST /trigger] --> B[API receives the event\nand creates a run ID]
+    B --> C[Agent starts\nloads context + tools]
+    C --> D[🧠 GPT-4o decides\nwhat to do next]
+    D --> E{Did the agent\nfinish or need a tool?}
+
+    E -- Needs a tool --> F[Tool Router\npicks the right integration]
+
+    F --> G[📨 Read & analyze email\nparse_email_intent]
+    F --> H[👤 Create lead in CRM\nHubSpot]
+    F --> I[📅 Find open time slots\nGoogle Calendar]
+    F --> J[📌 Book the meeting\nZoom + Google Calendar]
+    F --> K[✉️ Send confirmation\nSendGrid]
+
+    G & H & I & J & K --> L[Tool result sent back\nto the agent's memory]
     L --> D
-    E -- stop --> M[complete event]
-    C --> N[WebSocket /ws/run_id\nreal-time log stream]
-    C --> O[Redis\nrun state + pub/sub]
+
+    E -- Done, no more tools --> M[✅ Workflow complete\nall steps logged]
+
+    C --> N[🔴 Live log stream\nWebSocket — you watch it happen]
+    C --> O[💾 Run state saved\nRedis — survives restarts]
 ```
 
 ## Tech Stack
@@ -85,8 +90,8 @@ docker-compose.yml      # Redis + API in one command
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/DavidFSantillan/AGENTFLOW.git
-cd AGENTFLOW/backend
+git clone https://github.com/DavidFSantillan/AgentFlow.git
+cd AgentFlow/backend
 
 python -m venv .venv
 # Windows PowerShell
