@@ -64,11 +64,11 @@ class WorkflowAgent:
             assistant_message = response.choices[0].message
             self.messages.append(assistant_message.model_dump(exclude_unset=True) )
             
-            if response.choice[0].finish_reason == "stop":
+            if response.choices[0].finish_reason == "stop":
                 yield self._event("completed",{
                     "message":"Workflow execution completed successfully",
                     "run_id":self.run_id,
-                    "output_preview": self._preview(self.messages[-1].content) 
+                    "output_preview": self._preview(self.messages[-1].get("content", "")), 
                 })
                 break
 
@@ -102,7 +102,7 @@ class WorkflowAgent:
                             "result": result,
                         })
 
-                        self.steps_taken.append({
+                        self.step_taken.append({
                             "tool": tool_name,
                             "args": tool_args,
                             "result": result,
@@ -128,8 +128,8 @@ class WorkflowAgent:
         yield self._event("complete",{
                 "message": f"Agent completed iteration {iteration}",
                 "iteration": iteration,
-                "step_taken": self.steps_taken[-1] if self.steps_taken else None,
-                "steps": self.steps_taken,
+                "step_taken": self.step_taken[-1] if self.step_taken else None,
+                "steps": self.step_taken,
                 })
     def _event(self,event_type:str,data:dict[str,Any])-> dict[str,Any]:
         """Helper method to create a standardized event structure for streaming."""

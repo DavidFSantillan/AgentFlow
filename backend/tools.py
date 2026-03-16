@@ -93,6 +93,7 @@ async def execute_tool(tool_name: str, args:dict[str,Any])-> dict[str,Any]:
     handlers = {
         "parse_email_intent":_parse_email_intent,
         "create_crm_lead": _create_crm_lead,
+        "check_calendar_availability": _check_calendar_availability,
         "schedule_meeting": _schedule_meeting,
         "send_email": _send_email,
     }
@@ -119,7 +120,9 @@ async def _parse_email_intent(from_email:str, subject:str, body:str)-> dict[str,
         "summary": f"Inbound inquiry from {from_email} expressing interest after seeing the product.",
     }
 
-async def _create_crm_lead(args: dict) -> dict:
+async def _create_crm_lead(name: str, email: str, source: str,
+                            company: str = "", interest: str = "",
+                            urgency: str = "medium", notes: str = "") -> dict:
     """Simulates HubSpot/Salesforce lead creation."""
     lead_id = "LD-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
     return {
@@ -130,7 +133,9 @@ async def _create_crm_lead(args: dict) -> dict:
         "assigned_to": "Sales Team",
     }
 
-async def _check_calendar_availability(args: dict) -> dict:
+async def _check_calendar_availability(duration_minutes: int,
+                                        timezone: str = "UTC",
+                                        preferred_times: list = []) -> dict:
     """Simulates Google Calendar / Calendly availability check."""
     slots = []
     base = datetime.utcnow()
@@ -145,29 +150,32 @@ async def _check_calendar_availability(args: dict) -> dict:
             })
     return {
         "available_slots": slots[:4],
-        "timezone": args.get("timezone", "UTC"),
-        "duration_minutes": args.get("duration_minutes", 30),
+        "timezone": timezone,
+        "duration_minutes": duration_minutes,
     }
 
-async def _schedule_meeting(args: dict) -> dict:
+async def _schedule_meeting(lead_email: str, lead_name: str, datetime_iso: str,
+                             duration_minutes: int, title: str,
+                             description: str = "", meeting_link: str = "") -> dict:
     """Simulates Google Calendar event creation + Zoom link generation."""
     meeting_id = "MTG-" + "".join(random.choices(string.digits, k=10))
     return {
         "meeting_id": meeting_id,
         "status": "scheduled",
         "calendar_event_url": f"https://calendar.google.com/event/{meeting_id}",
-        "meeting_link": args.get("meeting_link", f"https://zoom.us/j/{meeting_id}"),
+        "meeting_link": meeting_link or f"https://zoom.us/j/{meeting_id}",
         "invite_sent": True,
-        "datetime_iso": args["datetime_iso"],
+        "datetime_iso": datetime_iso,
     }
 
-async def _send_email(args: dict) -> dict:
+async def _send_email(to_email: str, to_name: str, subject: str,
+                      body_html: str, reply_to: str = "") -> dict:
     """Simulates sending an email via SendGrid/Mailgun."""
     message_id = "msg_" + "".join(random.choices(string.ascii_lowercase + string.digits, k=16))
     return {
         "message_id": message_id,
         "status": "sent",
-        "to": args["to_email"],
-        "subject": args["subject"],
+        "to": to_email,
+        "subject": subject,
         "delivered_at": datetime.utcnow().isoformat() + "Z",
     }

@@ -13,11 +13,12 @@ class WorkflowStatus(str,Enum):
     FAILED = "failed"
 
 class TriggerEvent(BaseModel):
-    workflow_id: str = Field(...,example="email_to_crm_meeting")
-    data: dict[str,Any]=Field(...,example={"from":"example@example.com",
-                                            "subject":"Meeting Request",
-                                            "body":"I would like to schedule a meeting to discuss our project."
-                                            })
+    workflow_id: str = Field(..., json_schema_extra={"example": "email_to_crm_meeting"})
+    data: dict[str, Any] = Field(..., json_schema_extra={"example": {
+        "from": "john@acme.com",
+        "subject": "Interested in your platform",
+        "body": "Hi, can we schedule a call?"
+    }})
 
 class WorkflowRun(BaseModel):
     run_id:str
