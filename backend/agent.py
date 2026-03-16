@@ -8,7 +8,7 @@ from typing import AsyncGenerator,Optional, Any
 
 import logging
 from openai import AsyncOpenAI
-from tools import Tools,execute_tool
+from tools import TOOLS,execute_tool
 from models import TriggerEvent
 
 SYSTEM_PROMPT = """
@@ -57,7 +57,7 @@ class WorkflowAgent:
             response = await self.client.chat.completions.create(
                 model="gpt-4o",
                 messages=self.messages,
-                tools=Tools,
+                tools=TOOLS,
                 tool_choice="auto",
                 temperature=0.1,
             )
