@@ -1,161 +1,200 @@
-## Architecture
-ai-workflow-agent/
-├── frontend/
-│   └── index.html          ← Demo interactivo (sin API key requerida)
-├── backend/
-│   ├── main.py             ← FastAPI + WebSocket + endpoints REST
-│   ├── agent.py            ← Loop de function calling con GPT-4o
-│   ├── tools.py            ← 5 herramientas (email, CRM, calendar...)
-│   ├── models.py           ← Schemas Pydantic
-│   ├── requirements.txt
-│   └── Dockerfile
-├── docker-compose.yml      ← Redis + API con un comando
-└── README.md               ← Documentación lista para GitHub
+# AgentFlow — AI Workflow Automation Agent
+![AgentFlow Banner](assets/banner.png)
 
-# AI Workflow Automation Agent
+Production-style workflow automation backend built with FastAPI, OpenAI, LangChain, Redis, and a clean tool abstraction layer for CRM, calendar, and email integrations.
 
-**LLM-powered agent that automates business workflows end-to-end — emails, CRM, calendars, and beyond.**
+The agent receives a business trigger (like an inbound email), reasons about what actions to take, and autonomously executes a multi-step workflow — creating CRM leads, scheduling meetings, and sending confirmations — all without manual intervention.
 
-> Portfolio project demonstrating production-grade AI engineering with OpenAI function calling, LangChain, FastAPI, and Redis.
+## The problem it solves
 
----
+Every sales team has the same bottleneck: a potential client emails in, and someone has to manually read it, create a lead in the CRM, find an open calendar slot, schedule the meeting, and send a confirmation. That's 15 minutes of repetitive work per lead — multiplied across every inbound inquiry.
 
-## What it does
+AgentFlow handles the entire sequence automatically. The LLM reads the email, decides what information to extract, and calls each integration in the correct order. Edge cases — ambiguous intent, missing information, API failures — are handled by the same reasoning engine, not by brittle if/else branches you have to maintain forever.
 
-Drop in a business event (like an incoming email) and the agent autonomously:
+## Why This Project
 
-1. **Parses intent** — extracts sender, company, urgency, and interest using LLM reasoning
-2. **Creates a CRM lead** — posts structured data to HubSpot / Salesforce
-3. **Checks calendar availability** — queries Google Calendar or Calendly
-4. **Schedules a meeting** — creates the event and generates a Zoom link
-5. **Sends a confirmation** — delivers a personalized email via SendGrid
+This project demonstrates practical AI agent engineering patterns that map directly to real automation problems:
 
-All steps stream in real-time to your UI via WebSocket.
-
----
+- LLM function calling loop for dynamic, multi-step decision making
+- Tool abstraction layer for swappable API integrations
+- Real-time execution streaming via WebSocket
+- Async workflow execution with background task management
+- State persistence with Redis for run tracking
+- Testable architecture with mocked LLM responses
 
 ## Architecture
 
-```
-                  ┌─────────────────────────────────────────┐
-                  │            FastAPI Backend               │
-                  │                                          │
-Trigger Event ──▶ │  POST /trigger                           │
-                  │       │                                  │
-                  │       ▼                                  │
-                  │  WorkflowAgent ◀── SYSTEM PROMPT         │
-                  │       │                                  │
-                  │       ├── GPT-4o (function calling) ◀──▶ Tools
-                  │       │      ├── parse_email_intent      │
-                  │       │      ├── create_crm_lead         │
-                  │       │      ├── check_calendar          │
-                  │       │      ├── schedule_meeting        │
-                  │       │      └── send_email              │
-                  │       │                                  │
-                  │       ▼                                  │
-                  │  Redis Pub/Sub ──▶ WebSocket ──▶ UI      │
-                  └─────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    A[POST /trigger\nTriggerEvent] --> B[trigger_workflow]
+    B --> C[WorkflowAgent.run\nrun_id + redis_client]
+    C --> D[GPT-4o\nfunction calling loop]
+    D --> E{finish_reason}
+    E -- tool_calls --> F[execute_tool\ntool_name + args]
+    F --> G[parse_email_intent]
+    F --> H[create_crm_lead\nHubSpot]
+    F --> I[check_calendar_availability\nGoogle Calendar]
+    F --> J[schedule_meeting\nZoom + Calendar]
+    F --> K[send_email\nSendGrid]
+    G & H & I & J & K --> L[tool_result → messages]
+    L --> D
+    E -- stop --> M[complete event]
+    C --> N[WebSocket /ws/run_id\nreal-time log stream]
+    C --> O[Redis\nrun state + pub/sub]
 ```
 
-## Key Technical Decisions
+## Tech Stack
 
-| Decision | Rationale |
-|---|---|
-| **OpenAI function calling over prompt engineering** | Structured, reliable tool invocation — no regex parsing needed |
-| **Streaming via WebSocket** | Real-time UX; agents can take 5–30s, polling would be poor DX |
-| **Redis Pub/Sub for events** | Decouples execution from delivery; supports multi-instance deploys |
-| **Async generator pattern** | Agent yields events as it runs — natural fit for streaming |
-| **Tool layer abstraction** | Swap HubSpot for Salesforce by changing one function, nothing else |
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4o-412991?style=for-the-badge&logo=openai&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-Agents-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-State_&_PubSub-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![pytest](https://img.shields.io/badge/Tests-28%20passing-2CA5E0?style=for-the-badge&logo=pytest&logoColor=white)
 
----
+- **Backend**: FastAPI, Uvicorn, Pydantic V2
+- **LLM**: OpenAI GPT-4o with native function calling
+- **Agent framework**: LangChain agents + custom execution loop
+- **State & messaging**: Redis (key-value run state + Pub/Sub)
+- **Real-time**: WebSocket streaming
+- **Testing**: pytest, pytest-asyncio, httpx, unittest.mock
 
-## Stack
+## Project Structure
 
-- **LLM** — OpenAI GPT-4o with function calling (or Claude claude-sonnet-4-20250514 via Anthropic API)
-- **Agent framework** — LangChain agents + custom function calling loop
-- **Backend** — FastAPI + Uvicorn (async)
-- **State / messaging** — Redis (Pub/Sub + key-value run state)
-- **Real-time** — WebSocket (native FastAPI)
-- **Integrations** — HubSpot CRM, Google Calendar, SendGrid, Zoom (simulated, easy to swap real keys)
+```text
+backend/
+  main.py               # FastAPI app, routes, WebSocket, lifespan
+  agent.py              # LLM function calling loop + event streaming
+  tools.py              # Tool definitions + simulated API handlers
+  models.py             # Pydantic schemas
+  tests/
+    conftest.py         # Shared async client fixture
+    test_api.py         # HTTP endpoint tests
+    test_tools.py       # Tool executor tests
+    test_agent.py       # Agent loop tests with mocked OpenAI
+  requirements.txt
 
----
+frontend/
+  index.html            # Interactive demo — no API key required
 
-## Getting Started
+docker-compose.yml      # Redis + API in one command
+```
 
-### Prerequisites
+## Quick Start
 
-- Python 3.11+
-- Redis running locally (`redis-server`)
-- OpenAI API key
+### 1. Clone and install
 
-### Install & Run
+```bash
+git clone https://github.com/DavidFSantillan/AGENTFLOW.git
+cd AGENTFLOW/backend
+
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+### 2. Configure environment variables
+
+Create a `.env` file inside `backend/`:
+
+```env
+OPENAI_API_KEY=sk-...
+REDIS_URL=redis://default:yourpassword@your-redis-host:6379
+```
+
+### 3. Run the API
 
 ```bash
 cd backend
-pip install -r requirements.txt
-
-# Set your API key
-export OPENAI_API_KEY=sk-...
-
-# Start the server
 uvicorn main:app --reload --port 8000
 ```
 
-Open `frontend/index.html` in your browser for the interactive demo.
+- Swagger UI: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
 
-### API Reference
+Open `frontend/index.html` in your browser for the interactive demo — runs entirely without an API key.
+
+## API Example
+
+### Request
 
 ```bash
-# Trigger a workflow
 curl -X POST http://localhost:8000/trigger \
   -H "Content-Type: application/json" \
   -d '{
     "workflow_id": "email_to_crm_meeting",
     "data": {
-      "from": "john@acme.com",
+      "from": "john.smith@acmecorp.com",
       "subject": "Interested in your platform",
-      "body": "Hi, can we schedule a call this week?"
+      "body": "Hi, I saw your product and would love to schedule a demo this week."
     }
   }'
-
-# Connect to real-time log stream
-# ws://localhost:8000/ws/{run_id}
-
-# Get run state
-curl http://localhost:8000/runs/{run_id}
 ```
 
----
+### Response
 
-## Adding New Workflows
+```json
+{
+  "run_id": "a3f9c112-84be-4e2a-b0cd-2f3a9e1d7c88",
+  "status": "started",
+  "message": "Agent is processing your request."
+}
+```
 
-1. Define your tools in `tools.py` (add to `TOOLS` list + `execute_tool` handler)
-2. Add a new workflow template in `main.py` → `list_workflows()`
-3. Add a case in `agent.py` → `_build_user_message()` with the prompt for your workflow
+Then connect to the WebSocket to stream execution in real time:
 
-The agent handles the reasoning — you just define the available tools and the goal.
+```
+ws://localhost:8000/ws/a3f9c112-84be-4e2a-b0cd-2f3a9e1d7c88
+```
 
----
+Each event looks like:
 
-## Extending to Production
+```json
+{ "type": "tool_result", "tool": "create_crm_lead", "result": { "lead_id": "LD-A9F3K2BX", "status": "created" } }
+{ "type": "tool_result", "tool": "schedule_meeting", "result": { "meeting_id": "MTG-8823901122", "status": "scheduled" } }
+{ "type": "complete", "steps_taken": 5 }
+```
 
-- **Authentication**: Add JWT middleware to `/trigger` and `/ws` endpoints
-- **Real integrations**: Replace simulated tool handlers in `tools.py` with real API clients
-- **Rate limiting**: Add Redis-based rate limiting per API key
-- **Observability**: Emit spans to LangSmith / Langfuse for agent tracing
-- **Retry logic**: Wrap tool calls in exponential backoff for flaky external APIs
-- **Zapier/Make**: Expose a webhook endpoint that Zapier can call as a trigger
+## Testing
 
----
+```bash
+cd backend
+pytest -v
+```
 
-## Why this is worth hiring for
+With coverage:
 
-This project demonstrates:
-- Understanding of LLM agent patterns (ReAct loop, function calling vs. chain-of-thought)
-- Production backend design (async FastAPI, WebSocket streaming, Redis)
-- API integration architecture (clean tool abstraction layer)
-- Real business problem-solving (automating SDR workflows)
+```bash
+pytest -v --cov=. --cov-report=html
+```
 
----
+The test suite covers all three layers independently — no real API key or Redis instance required:
 
-*Built by [Your Name] · [your@email.com] · [linkedin/yourprofile]*
+| File | What it tests |
+|---|---|
+| `test_api.py` | HTTP endpoints, status codes, validation |
+| `test_tools.py` | Each tool executor returns the correct structure |
+| `test_agent.py` | Agent loop logic with fully mocked OpenAI responses |
+
+## Current Limitations
+
+The agent currently runs in **fire-and-forget mode** — once triggered, it executes all steps autonomously without asking for confirmation. This is intentional for fully trusted, well-defined workflows, but it means:
+
+- A misread email could create a duplicate CRM lead
+- A meeting could be scheduled without the sales rep reviewing the slot
+- There is no correction window between steps
+
+The right solution for sensitive workflows is a **Human-in-the-Loop (HITL)** pattern, where the agent pauses after analysis and presents its proposed actions for approval before executing. This is the next planned addition.
+
+## Roadmap
+
+- **Human-in-the-Loop approval**: Agent pauses before executing and sends a Slack message or dashboard notification with proposed actions — sales rep approves or corrects before anything is written to the CRM or calendar
+- **JWT authentication**: Middleware for `/trigger` and `/ws` endpoints so only authorized services can trigger runs
+- **Real API integrations**: Replace simulated tool handlers in `tools.py` with production clients — HubSpot SDK, Google Calendar API, SendGrid, Zoom
+- **Rate limiting**: Redis-based rate limiting per API key to prevent abuse in multi-tenant deployments
+- **Observability**: Emit traces to LangSmith or Langfuse for full agent step visibility and debugging
+- **Retry logic**: Exponential backoff on tool calls for flaky external APIs
